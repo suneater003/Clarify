@@ -6,7 +6,7 @@ import textIcon from "../component/text.png";
 const API_BASE_URL =
   window.FACT_CHECK_API_BASE_URL ||
   import.meta.env.VITE_API_BASE_URL ||
-  "http://127.0.0.1:8000";
+  (import.meta.env.PROD ? "https://facts-checker.onrender.com" : "http://127.0.0.1:8000");
 
 const DEFAULT_RESULT = {
   source: "Waiting for verification input.",
@@ -108,13 +108,15 @@ export default function App() {
 
     try {
       setLoading("Text verification");
+      const inputText = text;
       const response = await fetch(`${API_BASE_URL}/verify-text`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify({ text: inputText }),
       });
-      const payload = await parseApiResponse(response, "Text verification request failed.");
-      setSuccess("Text verification", payload);
+      const data = await parseApiResponse(response, "Text verification request failed.");
+      console.log(data);
+      setSuccess("Text verification", data);
     } catch (error) {
       setError("Text verification", error.message);
     }
