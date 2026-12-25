@@ -239,3 +239,9 @@ backend/back/multi_ai_fallback.py  Gemini fallback
 backend/back/utils.py              OCR, web text and response clean-up
 frontend/front/src/                React interface
 ```
+
+## Licence
+
+The code is under the [MIT License](LICENSE).
+
+The licence doesn't cover the claims data (`train.tsv`, `test.tsv`, `valid.tsv`, `data.txt`) or the index built from it. Those belong to their original owners. Google Gemini is a separate service with its own terms, and you need your own API key.
