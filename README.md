@@ -1,258 +1,241 @@
-# Viral Claim Radar (Project Documentation)
+<h1 align="center">
+<picture>
+  <source media="(max-width: 640px)" srcset="docs/assets/hero-mobile.svg">
+  <img src="docs/assets/hero.svg" width="100%" alt="Clarify. Text, links and screenshots lead to Supported, Refuted or Uncertain.">
+</picture>
+</h1>
 
-Viral Claim Radar is a fact-checking application with a FastAPI backend and a static HTML frontend.
-It accepts three input types:
-- Text claim
-- Image upload (OCR with pytesseract)
-- URL link (web page text extraction)
+<p align="center"><b>A fact-checking prototype for the claims that arrive in forwards and screenshots.</b></p>
 
-The backend returns a normalized JSON verdict:
+<p align="center">
+  <img src="docs/assets/badges/1-python.svg" height="26" alt="Python: FastAPI">
+  <img src="docs/assets/badges/2-react.svg" height="26" alt="React: 18">
+  <img src="docs/assets/badges/3-search.svg" height="26" alt="Search: FAISS + MiniLM">
+  <img src="docs/assets/badges/4-ocr.svg" height="26" alt="OCR: Tesseract">
+  <img src="docs/assets/badges/5-status.svg" height="26" alt="Status: prototype">
+</p>
 
-```json
-{
-  "status": "Supported | Refuted | Uncertain",
-  "confidence": 0,
-  "summary": "short explanation"
-}
-```
+<p align="center">
+  <a href="#the-verification-desk"><img src="docs/assets/nav/demo.svg" height="42" alt="Demo"></a>
+  <a href="#three-possible-answers"><img src="docs/assets/nav/features.svg" height="42" alt="Features"></a>
+  <a href="#how-it-works"><img src="docs/assets/nav/architecture.svg" height="42" alt="Architecture"></a>
+  <a href="#run-it-locally"><img src="docs/assets/nav/setup.svg" height="42" alt="Setup"></a>
+  <a href="#roadmap"><img src="docs/assets/nav/roadmap.svg" height="42" alt="Roadmap"></a>
+</p>
 
-## Repository Structure
+Paste a claim, a link or a screenshot. Clarify returns a verdict, a confidence value and a short explanation, so you have a reason to pause before sharing.
 
-```text
-backend/
-  bug1/
-    .env
-    main.py
-    rag.py
-    ingest.py
-    utils.py
-    multi_ai_fallback.py
-    convert_data.py
-    requirements.txt
-    data.txt
-    train.tsv
-    valid.tsv
-    test.tsv
-    data/
-      data.txt
-    faiss_index/
-      index.faiss
-      index.pkl (created/used by ingest flow)
-frontend/
-  fe/
-    index.html
-    package.json
-    component/
-      camera.png
-      link.png
-      text.png
-    src/
-      App.jsx
-      main.jsx
-      styles.css
-requirements.txt
-README.md
-```
+> [!NOTE]
+> A verdict is a starting point, not proof. Clarify doesn’t search live news, doesn’t show sources, and can be wrong. Please read [what a verdict really means](#what-a-verdict-really-means).
 
-## Core Files
+## The verification desk
 
-- `backend/bug1/main.py`: FastAPI app, routes, CORS, startup hooks.
-- `backend/bug1/rag.py`: verification pipeline, retrieval verdict logic, fallback routing.
-- `backend/bug1/ingest.py`: corpus loading and local vector index build/load.
-- `backend/bug1/utils.py`: OCR config/extraction, URL scraping, response normalization.
-- `backend/bug1/multi_ai_fallback.py`: optional Gemini multi-key and multi-model fallback.
-- `backend/bug1/convert_data.py`: utility script to convert TSV claims into text corpus lines.
-- `frontend/fe/src/App.jsx`: React UI that calls backend APIs.
+<p align="center">
+  <a href="docs/assets/screens/desk.png"><img src="docs/assets/screens/desk.png" width="92%" alt="Verification desk with inputs for text, an image and a link"></a><br>
+  <sub>The real interface before a claim is entered. No result is shown because none was checked.</sub>
+</p>
 
-## Backend API
+**Try the interactive version:** follow a claim through each step and see who really decides. Clone or download the repository, then open [`showcase/index.html`](showcase/index.html) in a browser. GitHub shows that file as code and doesn’t run it.
 
-Defined in `backend/bug1/main.py`:
-- `GET /` - health message
-- `POST /verify-text` - verify plain text
-- `POST /verify-image` - verify uploaded image (multipart form-data)
-- `POST /verify-url` - verify a URL by scraping text
-- `POST /verify` - legacy alias of `/verify-text`
+## Three possible answers
 
-All verification endpoints return the same response shape (`status`, `confidence`, `summary`).
+<table>
+<tr>
+<td width="33%" valign="top">
 
-## Verification Pipeline (Current Behavior)
+**✓ Supported**
 
-1. Input is cleaned/normalized.
-2. Retriever gets relevant documents from local index (`ingest.py`).
-3. Verdict is determined in `rag.py` using:
-   - context relevance checks
-   - document metadata labels
-   - optional generator response parsing
-4. If retrieval/generation is weak or fails, fallback can call Gemini via `multi_ai_fallback.py`.
+The model thinks the claim is right.
 
-Important implementation note:
-- The project uses a local vector store implementation in `ingest.py` (saved to `faiss_index/index.faiss` and `faiss_index/index.pkl`).
-- No LangChain dependency is used in the current code.
+</td>
+<td width="33%" valign="top">
 
-## OCR and URL Extraction
+**✕ Refuted**
 
-In `backend/bug1/utils.py`:
-- OCR uses `pytesseract` + Tesseract executable.
-- URL extraction uses `requests` + `BeautifulSoup`.
-- Tesseract path resolution checks:
-  1. `TESSERACT_CMD` env var
-  2. `C:\Program Files\Tesseract-OCR\tesseract.exe`
-  3. `C:\Program Files (x86)\Tesseract-OCR\tesseract.exe`
-  4. `D:\programs\tesseract\tesseract.exe`
+The model thinks the claim is wrong.
 
-## Setup (Windows)
+</td>
+<td width="33%" valign="top">
 
-### 1. Create and activate virtual environment
+**– Uncertain**
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-```
+It couldn’t decide, or something failed.
 
-### 2. Install Python dependencies
+</td>
+</tr>
+</table>
 
-Use the root requirements file (same dependency set as `backend/bug1/requirements.txt`):
+## The problem
 
-```powershell
-pip install -r requirements.txt
-```
+False claims are quick to share and slow to check. They also arrive in awkward formats: a screenshot, a link, or a line of text with no context.
 
-### 3. Install Tesseract OCR (required for image verification)
+Clarify accepts all three and turns them into one simple check. It is meant for everyday readers who want a prompt to think twice, and for students exploring how retrieval and language models fit into fact-checking.
 
-1. Open: https://github.com/UB-Mannheim/tesseract/wiki
-2. Download the latest Windows installer (`.exe`).
-3. Install it.
-4. Verify installation:
+## Example
 
-```powershell
-tesseract --version
-```
+```http
+POST /verify-text
+Content-Type: application/json
 
-If `tesseract` is not recognized, set `TESSERACT_CMD` in `.env` (recommended).
-
-### 4. Configure environment variables
-
-Edit `backend/bug1/.env`:
-
-```env
-# Required for OCR if PATH is not set
-TESSERACT_CMD=C:\Program Files\Tesseract-OCR\tesseract.exe
-
-# Optional fallback keys for Gemini
-GEMINI_API_KEY_1=
-GEMINI_API_KEY_2=
-GEMINI_API_KEY_3=
-GEMINI_API_KEY_4=
-```
-
-Security recommendation:
-- Do not commit real API keys to version control.
-- Rotate any keys that were exposed.
-
-### 5. Run backend
-
-```powershell
-cd backend/bug1
-uvicorn main:app --reload
-```
-
-Backend docs:
-- http://127.0.0.1:8000/docs
-
-### 6. Run frontend
-
-```powershell
-cd frontend/fe
-npm install
-npm run dev
-```
-
-Frontend dev server:
-- http://127.0.0.1:5173
-
-The frontend default backend URL is:
-- `http://127.0.0.1:8000`
-
-You can override the backend URL with either option:
-- Browser global: `window.FACT_CHECK_API_BASE_URL = "http://your-host:8000"`
-- Vite env var: `VITE_API_BASE_URL=http://your-host:8000`
-
-## How to Use in This Project
-
-### Verify text claim
-
-Request:
-
-```json
 { "text": "The Earth orbits the Sun." }
 ```
 
-Endpoint:
-- `POST /verify-text`
-
-### Verify image (pytesseract flow)
-
-- Use image upload from frontend, or send multipart request to `POST /verify-image`.
-- Backend reads the image, runs OCR, then verifies extracted text.
-
-Example PowerShell using curl:
-
-```powershell
-curl -X POST "http://127.0.0.1:8000/verify-image" ^
-  -H "accept: application/json" ^
-  -H "Content-Type: multipart/form-data" ^
-  -F "file=@C:/path/to/your/image.png"
-```
-
-### Verify URL
-
-Request:
-
-```json
-{ "url": "https://example.com/article" }
-```
-
-Endpoint:
-- `POST /verify-url`
-
-## Response Contract (All verify endpoints)
+Every check returns the same three fields. The values below only show the format:
 
 ```json
 {
   "status": "Supported",
-  "confidence": 76,
-  "summary": "Retrieved evidence directly supports the claim."
+  "confidence": 95,
+  "summary": "Short explanation of the verdict."
 }
 ```
 
-## Data and Index Notes
+## How it works
 
-- `ingest.py` reads local `.txt`, `.tsv`, and optional `.json/.jsonl` sources.
-- If index files are missing/corrupt, the project rebuilds the index.
-- Fallback example facts are also included if data is sparse.
+<picture>
+  <source media="(max-width: 640px)" srcset="docs/assets/flow-mobile.svg">
+  <img src="docs/assets/flow.svg" width="100%" alt="Workflow. Claim: Text, a page link or a screenshot. Read: Clean the page, or use OCR on the image. Retrieve: Find four similar statements with FAISS. Judge: Gemini by default, or a local model if enabled. Answer: Status, confidence and a short reason.">
+</picture>
 
-## Utilities
+<details>
+<summary><b>See every branch</b></summary>
 
-- Build/rebuild index manually:
-
-```powershell
-cd backend/bug1
-python ingest.py
+```mermaid
+flowchart TD
+    A[Text] --> D[Clean text]
+    B[Image] -->|Tesseract OCR| D
+    C[URL] -->|First 4,000 characters<br/>of page text| D
+    D --> E[Find 4 similar statements<br/>MiniLM + FAISS]
+    E --> F{Local model<br/>switched on?}
+    F -- Yes --> G[TinyLlama judges the claim<br/>using those statements]
+    F -- No, default --> H[No local verdict]
+    G -- Clear verdict --> R[Status, confidence, summary]
+    G -- Uncertain --> I
+    H --> I[Gemini judges the claim<br/>on its own]
+    I --> R
 ```
 
-- Convert training TSV to simple text corpus:
+</details>
+
+1. **Read the input.** OCR handles images. For links, scripts, menus and headers are removed first.
+2. **Look for evidence.** The claim is compared with 3,784 stored statements in a local FAISS index.
+3. **Decide.** If the local model is on and reaches a clear verdict, that is used. Otherwise the claim goes to Gemini, which tries several models and keys in turn.
+4. **Tidy the answer.** Every result is converted to the same three fields.
+
+### What a verdict really means
+
+**With the default settings, Gemini decides almost every verdict, and it sees only the claim, not the stored evidence.**
+
+There are two reasons. The local model is off by default because it can be unstable on small machines. The stored statements also have no true/false label that the verdict rules can read. I tested 40 stored statements with an ideal search result for each, and all 40 still went to the cloud fallback.
+
+So today:
+
+- a verdict is mainly **a language model's opinion**, based on what it learned in training;
+- **confidence** is a number the model gives, not a measured chance of being right;
+- **Uncertain** can also mean that every model failed.
+
+The retrieval step is real, but it needs labelled evidence before it can carry the decision. That is the first item on the roadmap.
+
+## Tech stack
+
+| Part | Built with |
+|---|---|
+| Interface | React 18, Vite |
+| API | Python, FastAPI |
+| Retrieval | Sentence Transformers (`all-MiniLM-L6-v2`), FAISS, LangChain |
+| Image and web input | Tesseract, Requests, Beautiful Soup |
+| Models | Gemini, or optional TinyLlama on your own machine |
+
+## Run it locally
+
+You need Python 3.11, Node.js, and [Tesseract](https://github.com/UB-Mannheim/tesseract/wiki) if you want to check images.
+
+<details>
+<summary><b>1. Start the backend (Windows PowerShell)</b></summary>
 
 ```powershell
-cd backend/bug1
-python convert_data.py
+cd backend/back
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+pip install "langchain-community==0.0.32" "langchain-core==0.1.53" "langchain-huggingface==0.0.3" "faiss-cpu==1.13.2"
+Copy-Item .env.example .env
+uvicorn main:app --reload
 ```
 
-## Troubleshooting
+> The second `pip install` matters. Those packages are missing from `requirements.txt`, and without them the search step fails and every claim goes straight to Gemini. The versions are the ones in my working environment.
 
-- OCR returns empty text:
-  - Confirm Tesseract is installed.
-  - Confirm `TESSERACT_CMD` points to a valid `tesseract.exe`.
-- URL verification returns uncertain:
-  - Target site may block scraping or contain little readable text.
-- Model fallback issues:
-  - Ensure Gemini keys are valid if using cloud fallback.
+Run it from `backend/back`, because the index path is relative. The first check downloads the embedding model. Interactive API docs are at `http://127.0.0.1:8000/docs`.
+
+</details>
+
+<details>
+<summary><b>2. Start the frontend, in a second terminal</b></summary>
+
+```powershell
+cd frontend/front
+npm install
+npm run dev
+```
+
+</details>
+
+Open `http://127.0.0.1:5173`.
+
+| Variable | Used by | Purpose |
+|---|---|---|
+| `GEMINI_API_KEY_1` to `GEMINI_API_KEY_4` | Backend | At least one is needed with the default settings |
+| `TESSERACT_CMD` | Backend | Path to Tesseract if it isn't found automatically |
+| `ENABLE_LOCAL_GENERATOR` | Backend | Set to `1` to use the local model |
+| `FACT_CHECK_MODEL` | Backend | Local model name; TinyLlama 1.1B Chat by default |
+| `VITE_API_BASE_URL` | Frontend | Backend address |
+
+## API
+
+| Method | Path | Input |
+|---|---|---|
+| GET | `/` | None; confirms the API is running |
+| POST | `/verify-text` | `{ "text": "..." }` |
+| POST | `/verify-url` | `{ "url": "https://..." }` |
+| POST | `/verify-image` | Image upload in the `file` field |
+| POST | `/verify` | Older name for `/verify-text` |
+
+If a page can't be read or an image has no text, the API returns `Uncertain` with a reason.
+
+## Limits
+
+- No live web search, so recent events are a weak spot.
+- No citations and no scoring of how reliable a source is.
+- A long page is treated as one claim, although it may contain many.
+- Claims are sent to Google when Gemini is used. Don't submit private text.
+- The API has no login or rate limit, and it fetches any URL it is given. Don't expose it publicly without adding protection.
+- There are no automated tests and no accuracy figures yet.
+
+## Data
+
+`train.tsv`, `test.tsv` and `valid.tsv` hold 12,836 claims in six truth ratings, and `data.txt` holds the indexed statements. **The original source and licence of this data still need to be recorded** before the project is shared publicly.
+
+The saved index includes a `.pkl` file. Loading a pickle can run code, so only use an index you built or trust.
+
+## Roadmap
+
+- [x] Check text, links and screenshots
+- [x] Search a local index and fall back between models
+- [ ] Store a label and source with every statement, then rebuild the index
+- [ ] Give Gemini the retrieved evidence, and show that evidence to the user
+- [ ] Add the missing packages to `requirements.txt` with fixed versions
+- [ ] Measure accuracy on the labelled test file
+- [ ] Split long pages into separate claims
+- [ ] Add trusted live sources with links
+- [ ] Add rate limits, URL safety checks and tests
+
+## Repository structure
+
+```
+backend/back/main.py               API routes
+backend/back/rag.py                Search and verdict rules
+backend/back/ingest.py             Builds or loads the index
+backend/back/multi_ai_fallback.py  Gemini fallback
+backend/back/utils.py              OCR, web text and response clean-up
+frontend/front/src/                React interface
+```
